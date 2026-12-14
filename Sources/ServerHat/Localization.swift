@@ -129,6 +129,14 @@ enum Loc {
     // MARK: Translations
 
     private static let spanish: [String: String] = [
+        "Install": "Instalar",
+        "Install dependencies": "Instalar dependencias",
+        "Install dependencies for {0}?": "¿Instalar las dependencias de {0}?",
+        "Installing dependencies failed. See View logs for details.": "No se pudieron instalar las dependencias. Consulta los detalles en «Ver registros».",
+        "Installing dependencies…": "Instalando dependencias…",
+        "Packages are downloaded from PyPI, or from wherever requirements.txt or your pip settings point. Installing a package can run its code as you.": "Los paquetes se descargan de PyPI o de donde indiquen requirements.txt o tus ajustes de pip. Al instalar un paquete se puede ejecutar su código con tu usuario.",
+        "The server's command then changes to {0}.": "El comando del servidor cambia después a {0}.",
+        "requirements.txt lists:": "requirements.txt incluye:",
         "About": "Acerca de",
         "Add": "Agregar",
         "Add Server": "Agregar servidor",
@@ -285,6 +293,14 @@ enum Loc {
     ]
 
     private static let german: [String: String] = [
+        "Install": "Installieren",
+        "Install dependencies": "Abhängigkeiten installieren",
+        "Install dependencies for {0}?": "Abhängigkeiten für {0} installieren?",
+        "Installing dependencies failed. See View logs for details.": "Die Abhängigkeiten konnten nicht installiert werden. Details unter „Protokolle anzeigen“.",
+        "Installing dependencies…": "Abhängigkeiten werden installiert…",
+        "Packages are downloaded from PyPI, or from wherever requirements.txt or your pip settings point. Installing a package can run its code as you.": "Pakete werden von PyPI geladen oder von dort, wohin requirements.txt oder deine pip-Einstellungen verweisen. Beim Installieren eines Pakets kann dessen Code unter deinem Benutzer ausgeführt werden.",
+        "The server's command then changes to {0}.": "Danach ändert sich der Befehl des Servers zu {0}.",
+        "requirements.txt lists:": "requirements.txt enthält:",
         "About": "Über",
         "Add": "Hinzufügen",
         "Add Server": "Server hinzufügen",
@@ -441,6 +457,14 @@ enum Loc {
     ]
 
     private static let french: [String: String] = [
+        "Install": "Installer",
+        "Install dependencies": "Installer les dépendances",
+        "Install dependencies for {0}?": "Installer les dépendances de {0} ?",
+        "Installing dependencies failed. See View logs for details.": "L’installation des dépendances a échoué. Détails dans « Voir les journaux ».",
+        "Installing dependencies…": "Installation des dépendances…",
+        "Packages are downloaded from PyPI, or from wherever requirements.txt or your pip settings point. Installing a package can run its code as you.": "Les paquets sont téléchargés depuis PyPI, ou depuis l’emplacement indiqué par requirements.txt ou vos réglages pip. L’installation d’un paquet peut exécuter son code avec votre compte.",
+        "The server's command then changes to {0}.": "La commande du serveur devient ensuite {0}.",
+        "requirements.txt lists:": "requirements.txt contient :",
         "About": "À propos",
         "Add": "Ajouter",
         "Add Server": "Ajouter un serveur",
@@ -597,6 +621,14 @@ enum Loc {
     ]
 
     private static let portuguese: [String: String] = [
+        "Install": "Instalar",
+        "Install dependencies": "Instalar dependências",
+        "Install dependencies for {0}?": "Instalar as dependências de {0}?",
+        "Installing dependencies failed. See View logs for details.": "Falha ao instalar as dependências. Veja os detalhes em “Ver logs”.",
+        "Installing dependencies…": "Instalando dependências…",
+        "Packages are downloaded from PyPI, or from wherever requirements.txt or your pip settings point. Installing a package can run its code as you.": "Os pacotes são baixados do PyPI ou de onde o requirements.txt ou seus ajustes do pip indicarem. Instalar um pacote pode executar o código dele com o seu usuário.",
+        "The server's command then changes to {0}.": "Depois, o comando do servidor muda para {0}.",
+        "requirements.txt lists:": "O requirements.txt lista:",
         "About": "Sobre",
         "Add": "Adicionar",
         "Add Server": "Adicionar servidor",
@@ -753,6 +785,14 @@ enum Loc {
     ]
 
     private static let japanese: [String: String] = [
+        "Install": "インストール",
+        "Install dependencies": "依存関係をインストール",
+        "Install dependencies for {0}?": "{0}の依存関係をインストールしますか？",
+        "Installing dependencies failed. See View logs for details.": "依存関係をインストールできませんでした。詳しくは「ログを表示」を確認してください。",
+        "Installing dependencies…": "依存関係をインストール中…",
+        "Packages are downloaded from PyPI, or from wherever requirements.txt or your pip settings point. Installing a package can run its code as you.": "パッケージは PyPI、または requirements.txt や pip の設定が指定する場所からダウンロードされます。パッケージのインストール時に、そのコードがあなたの権限で実行されることがあります。",
+        "The server's command then changes to {0}.": "その後、サーバーのコマンドは {0} に変わります。",
+        "requirements.txt lists:": "requirements.txt の内容:",
         "About": "情報",
         "Add": "追加",
         "Add Server": "サーバーを追加",
@@ -909,6 +949,14 @@ enum Loc {
     ]
 
     private static let chineseSimplified: [String: String] = [
+        "Install": "安装",
+        "Install dependencies": "安装依赖项",
+        "Install dependencies for {0}?": "要安装 {0} 的依赖项吗？",
+        "Installing dependencies failed. See View logs for details.": "依赖项安装失败。请在“查看日志”中查看详情。",
+        "Installing dependencies…": "正在安装依赖项…",
+        "Packages are downloaded from PyPI, or from wherever requirements.txt or your pip settings point. Installing a package can run its code as you.": "软件包将从 PyPI 下载，或从 requirements.txt 或你的 pip 设置指定的位置下载。安装软件包时，其代码可能会以你的身份运行。",
+        "The server's command then changes to {0}.": "之后服务器的命令将改为 {0}。",
+        "requirements.txt lists:": "requirements.txt 列出：",
         "About": "关于",
         "Add": "添加",
         "Add Server": "添加服务器",
@@ -1065,6 +1113,14 @@ enum Loc {
     ]
 
     private static let korean: [String: String] = [
+        "Install": "설치",
+        "Install dependencies": "의존성 설치",
+        "Install dependencies for {0}?": "{0}의 의존성을 설치할까요?",
+        "Installing dependencies failed. See View logs for details.": "의존성을 설치하지 못했습니다. 자세한 내용은 '로그 보기'에서 확인하세요.",
+        "Installing dependencies…": "의존성 설치 중…",
+        "Packages are downloaded from PyPI, or from wherever requirements.txt or your pip settings point. Installing a package can run its code as you.": "패키지는 PyPI 또는 requirements.txt나 pip 설정이 가리키는 곳에서 다운로드합니다. 패키지를 설치할 때 해당 코드가 사용자 권한으로 실행될 수 있습니다.",
+        "The server's command then changes to {0}.": "그런 다음 서버 명령이 {0}(으)로 바뀝니다.",
+        "requirements.txt lists:": "requirements.txt 목록:",
         "About": "정보",
         "Add": "추가",
         "Add Server": "서버 추가",

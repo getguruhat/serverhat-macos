@@ -286,3 +286,76 @@ private func project(_ files: [String: String]) throws -> URL {
         #expect(Loc.translate("Port 3000 is already in use.", to: "en") == "Port 3000 is already in use.")
     }
 }
+
+// MARK: Port clashes
+
+@Suite struct PortClashChecks {
+    private func config(_ id: String, port: Int?) -> ServerConfig {
+        ServerConfig(id: id, name: id, cwd: "/tmp", command: "node", port: port)
+    }
+
+    @Test func findsAnotherServerOnTheSamePort() {
+        let list = [config("a", port: 8787), config("b", port: 3000)]
+        #expect(ServerManager.portClash(for: config("c", port: 8787), in: list)?.id == "a")
+        #expect(ServerManager.portClash(for: config("c", port: 9000), in: list) == nil)
+    }
+
+    @Test func ignoresItselfAndServersWithoutAPort() {
+        let list = [config("a", port: 8787), config("b", port: nil)]
+        #expect(ServerManager.portClash(for: config("a", port: 8787), in: list) == nil)
+        #expect(ServerManager.portClash(for: config("c", port: nil), in: list) == nil)
+    }
+}
+
+// MARK: Installing dependencies
+
+@Suite struct DependencyChecks {
+    private func folder(requirements: String?) throws -> URL {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("serverhat-deps-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try requirements?.write(to: root.appendingPathComponent("requirements.txt"), atomically: true, encoding: .utf8)
+        return root
+    }
+
+    private func config(_ root: URL, command: String = "python3") -> ServerConfig {
+        ServerConfig(id: "a", name: "a", cwd: root.path, command: command, args: ["app.py"])
+    }
+
+    @Test func createsAnEnvironmentThenInstalls() throws {
+        let root = try folder(requirements: "# web\nFlask==2.3.3\n\n")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let plan = try #require(Dependencies.plan(for: config(root)))
+        #expect(plan.steps == [["python3", "-m", "venv", ".venv"],
+                               [".venv/bin/python", "-m", "pip", "install", "-r", "requirements.txt"]])
+        #expect(plan.newCommand == ".venv/bin/python")
+        #expect(plan.requirements == ["Flask==2.3.3"])
+    }
+
+    @Test func installsIntoTheEnvironmentTheServerAlreadyUses() throws {
+        let root = try folder(requirements: "Flask")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("env/bin"), withIntermediateDirectories: true)
+        try "".write(to: root.appendingPathComponent("env/pyvenv.cfg"), atomically: true, encoding: .utf8)
+        let plan = try #require(Dependencies.plan(for: config(root, command: "env/bin/python")))
+        #expect(plan.steps == [["env/bin/python", "-m", "pip", "install", "-r", "requirements.txt"]])
+        #expect(plan.newCommand == nil)
+    }
+
+    @Test func offersNothingWithoutAListOrForOtherCommands() throws {
+        let none = try folder(requirements: nil), comments = try folder(requirements: "# nothing\n"), node = try folder(requirements: "Flask")
+        defer { for root in [none, comments, node] { try? FileManager.default.removeItem(at: root) } }
+        #expect(Dependencies.plan(for: config(none)) == nil)
+        #expect(Dependencies.plan(for: config(comments)) == nil)
+        #expect(Dependencies.plan(for: config(node, command: "node")) == nil)
+        #expect(Dependencies.plan(for: config(node, command: "/bin/zsh")) == nil)
+    }
+
+    @Test func looksOnlyAtTheLatestRun() {
+        let start = "=== 2026-01-01 10:00:00 Starting in /tmp: python3 app.py"
+        let error = "ModuleNotFoundError: No module named 'flask'"
+        #expect(Dependencies.isMissingModule([start, error]))
+        #expect(!Dependencies.isMissingModule([start, error, start, "Listening"]))
+        // A failed install keeps the button, so it can be tried again.
+        #expect(Dependencies.isMissingModule([start, error, "=== 2026-01-01 10:01:00 Installing dependencies in /tmp: pip", "ERROR"]))
+    }
+}

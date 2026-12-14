@@ -562,6 +562,11 @@ struct ServerRow: View {
                         .foregroundStyle(color == Theme.grey ? Theme.secondary : color)
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
+                if let plan = manager.installPlan(server.id) {
+                    Button(T("Install dependencies")) { confirmInstall(plan) }
+                        .buttonStyle(TintButtonStyle(color: Theme.accent))
+                        .padding(.top, 4)
+                }
             }
             Spacer(minLength: 4)
             // Quiet grey buttons, so the status colors are what stands out. Restart only
@@ -670,6 +675,24 @@ struct ServerRow: View {
         alert.addButton(withTitle: T("Remove"))
         alert.addButton(withTitle: T("Cancel"))
         if alert.runModal() == .alertFirstButtonReturn { try? manager.remove(server.id) }
+    }
+
+    private func confirmInstall(_ plan: InstallPlan) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = T("Install dependencies for {0}?", server.name)
+        let commands = plan.steps.map { $0.map(ServerManager.shellQuoted).joined(separator: " ") }.joined(separator: "\n")
+        var listed = plan.requirements.prefix(8).map { String($0.prefix(80)) }.joined(separator: "\n")
+        if plan.requirements.count > 8 { listed += "\n…" }
+        var details = T("Folder: {0}", server.cwd) + "\n\n" + commands
+        if !server.env.isEmpty { details += "\n" + T("Environment: {0}", server.env.keys.sorted().joined(separator: ", ")) }
+        details += "\n\n" + T("requirements.txt lists:") + "\n" + listed
+        details += "\n\n" + T("Packages are downloaded from PyPI, or from wherever requirements.txt or your pip settings point. Installing a package can run its code as you.")
+        if let newCommand = plan.newCommand { details += "\n\n" + T("The server's command then changes to {0}.", newCommand) }
+        alert.informativeText = details
+        alert.addButton(withTitle: T("Install"))
+        alert.addButton(withTitle: T("Cancel"))
+        if alert.runModal() == .alertFirstButtonReturn { manager.installDependencies(server, plan: plan) }
     }
 
     private func confirmKill(_ pid: pid_t) {
@@ -794,7 +817,9 @@ enum EditWindowController {
         let view = EditView(manager: manager, original: editing, form: EditForm(editing)) { window.close() }
         window.title = editing == nil ? T("Add Server") : T("Edit {0}", editing!.name)
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: view)
+        let hosting = NSHostingView(rootView: view)
+        window.contentView = hosting
+        window.setContentSize(hosting.fittingSize)
         window.center()
         self.window = window
         window.makeKeyAndOrderFront(nil)
@@ -861,7 +886,7 @@ struct EditView: View {
                 HStack {
                     Text(T("Maximum restart attempts"))
                     Spacer()
-                    TextField("3", text: $form.restartLimit).frame(width: 55)
+                    TextField("3", text: $form.restartLimit).multilineTextAlignment(.trailing).frame(width: 55)
                 }
             }
             if form.startAtLogin {
@@ -876,8 +901,8 @@ struct EditView: View {
                 Button(original == nil ? T("Add") : T("Save"), action: save).keyboardShortcut(.defaultAction)
             }
         }
-        .padding(20)
-        .frame(width: 520)
+        .formStyle(.grouped)
+        .frame(width: 560)
     }
 
     private func save() {

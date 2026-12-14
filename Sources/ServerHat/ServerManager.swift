@@ -135,6 +135,9 @@ final class ServerManager: ObservableObject {
     private var askedForApproval = Set<String>()
     /// Servers the user started from the menu, to open in the browser once they're up.
     private var openWhenUp = Set<String>()
+    /// Servers whose dependencies are being installed, including between two steps.
+    private var installing = Set<String>()
+    private var installAfterExit: [String: Install] = [:]
     private static let approvalsKey = "approvedCommands"
     private static let requireApprovalKey = "requireApproval"
 
@@ -153,6 +156,13 @@ final class ServerManager: ObservableObject {
         }
     }
 
+    /// The step of "Install dependencies" that's running, and what the user agreed to.
+    private struct Install {
+        let server: ServerConfig
+        let plan: InstallPlan
+        var step = 0
+    }
+
     private final class RunningProcess {
         let pid: pid_t
         let output: FileHandle
@@ -162,6 +172,8 @@ final class ServerManager: ObservableObject {
         var waitingForPort = true
         var healthCheckInFlight = false
         var applicationError: String?
+        /// Set when this process installs dependencies and isn't the server itself.
+        var install: Install?
         let started = Date()
         init(pid: pid_t, output: FileHandle) { self.pid = pid; self.output = output }
     }
@@ -211,6 +223,7 @@ final class ServerManager: ObservableObject {
         if server.id.isEmpty { server.id = ServerConfig.slug(server.name) }
         if let problem = server.problem { throw ManagerError(message: problem) }
         if self.server(server.id) != nil { throw ManagerError(message: "a server with id \"\(server.id)\" already exists", status: 409) }
+        if let other = Self.portClash(for: server, in: servers) { throw Self.portClashError(server, other) }
         servers.append(server)
         states[server.id] = ServerState()
         if byUser { approve(server.id) }
@@ -227,11 +240,23 @@ final class ServerManager: ObservableObject {
         var new = new
         new.id = id
         if let problem = new.problem { throw ManagerError(message: problem) }
+        if let other = Self.portClash(for: new, in: servers) { throw Self.portClashError(new, other) }
         servers[index] = new
         if byUser { approve(id) }
         save()
         askForPendingApprovals()
         return new
+    }
+
+    /// The other configured server that already uses this server's port, if any.
+    /// Two entries on one port can never both run, so they aren't allowed in the list.
+    static func portClash(for server: ServerConfig, in servers: [ServerConfig]) -> ServerConfig? {
+        guard let port = server.port else { return nil }
+        return servers.first { $0.id != server.id && $0.port == port }
+    }
+
+    private static func portClashError(_ server: ServerConfig, _ other: ServerConfig) -> ManagerError {
+        ManagerError(message: "port \(server.port ?? 0) is already used by \"\(other.name)\" (\(other.id)). Pick another port or change that server first.", status: 409)
     }
 
     func remove(_ id: String) throws {
@@ -368,6 +393,7 @@ final class ServerManager: ObservableObject {
             let command = ([server.command] + server.args).map(ServerManager.shellQuoted).joined(separator: " ")
             throw ManagerError(message: "Approval needed for \(server.name): \(command) in \(server.cwd). Click its ServerHat notification to review the command and Allow it, or open the ServerHat menu.", status: 403)
         }
+        if installing.contains(id), running[id] == nil { return } // between two install steps
         if let process = running[id] {
             // Start while it's still stopping means "start it again once it has stopped".
             if process.stopRequested { restartAfterExit.insert(id) }
@@ -409,15 +435,7 @@ final class ServerManager: ObservableObject {
             guard let self, let process, self.running[id] === process else { return }
             self.inspectApplicationOutput(line, id: id, process: process)
         }
-        spawned.1.readabilityHandler = { handle in
-            let data = handle.availableData
-            guard !data.isEmpty else { handle.readabilityHandler = nil; return }
-            DispatchQueue.main.async { log.append(data: data) }
-        }
-        let source = DispatchSource.makeProcessSource(identifier: spawned.0, eventMask: .exit, queue: .main)
-        source.setEventHandler { [weak self] in self?.reap(id) }
-        source.resume()
-        process.exitSource = source
+        watch(process, id: id)
 
         let hasHTTPReadiness = server.openURL.map(Self.isHTTPReadinessURL) ?? false
         process.waitingForPort = server.port != nil || hasHTTPReadiness
@@ -427,7 +445,119 @@ final class ServerManager: ObservableObject {
         reap(id) // in case it exited before the exit source was watching
     }
 
+    /// Sends the process's output to the log and notices when it exits.
+    private func watch(_ process: RunningProcess, id: String) {
+        let log = log(id)
+        process.output.readabilityHandler = { handle in
+            let data = handle.availableData
+            guard !data.isEmpty else { handle.readabilityHandler = nil; return }
+            DispatchQueue.main.async { log.append(data: data) }
+        }
+        let source = DispatchSource.makeProcessSource(identifier: process.pid, eventMask: .exit, queue: .main)
+        source.setEventHandler { [weak self] in self?.reap(id) }
+        source.resume()
+        process.exitSource = source
+    }
+
+    // MARK: Dependencies
+
+    /// What "Install dependencies" would run, when this server stopped on a missing module.
+    func installPlan(_ id: String) -> InstallPlan? {
+        guard let server = server(id), !needsApproval(id), !installing.contains(id),
+              [.crashed, .unhealthy, .failed].contains(state(id).status),
+              Dependencies.isMissingModule(log(id).lines) else { return nil }
+        return Dependencies.plan(for: server)
+    }
+
+    /// Runs a plan the user has just confirmed, then starts the server. Only the menu calls
+    /// this: installing a package runs its code, so the API and MCP can't ask for it.
+    func installDependencies(_ confirmed: ServerConfig, plan: InstallPlan) {
+        let id = confirmed.id
+        guard server(id) == confirmed, !needsApproval(id), !installing.contains(id), environment != nil else { return }
+        let install = Install(server: confirmed, plan: plan)
+        if running[id] != nil {
+            stop(id)
+            installing.insert(id)
+            installAfterExit[id] = install
+        } else {
+            automaticRestartAfterExit.remove(id)
+            installing.insert(id)
+            run(install)
+        }
+    }
+
+    private func run(_ install: Install) {
+        let id = install.server.id
+        // Stopped, removed or edited since the user agreed to it.
+        guard installing.contains(id), server(id) == install.server else {
+            if installing.remove(id) != nil { setState(id, ServerState()) }
+            return
+        }
+        let argv = install.plan.steps[install.step]
+        var command = install.server
+        command.command = argv[0]
+        command.args = Array(argv.dropFirst())
+
+        let log = log(id)
+        log.onLine = nil // an installer's output says nothing about the app's health
+        let commandLine = argv.map(ServerManager.shellQuoted).joined(separator: " ")
+        log.beginRun("=== \(ServerManager.timestamp()) Installing dependencies in \(command.cwd): \(commandLine)")
+        do {
+            let spawned = try Spawner.spawn(command, environment: environment ?? [:])
+            let process = RunningProcess(pid: spawned.0, output: spawned.1)
+            process.install = install
+            process.waitingForPort = false
+            running[id] = process
+            watch(process, id: id)
+            setState(id, ServerState(status: .starting, detail: "Installing dependencies…", pid: process.pid, startedAt: process.started))
+            reap(id)
+        } catch {
+            let message = (error as? ManagerError)?.message ?? error.localizedDescription
+            log.endRun("=== Couldn't start: \(message)")
+            installing.remove(id)
+            setState(id, ServerState(status: .failed, detail: message))
+        }
+    }
+
+    private func finished(_ install: Install, stopped: Bool, exitCode: Int32) {
+        let id = install.server.id
+        guard server(id) != nil else { installing.remove(id); states[id] = nil; return }
+        if stopped {
+            installing.remove(id)
+            setState(id, ServerState())
+            if restartAfterExit.remove(id) != nil {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in try? self?.start(id) }
+            }
+            return
+        }
+        guard exitCode == 0 else {
+            installing.remove(id)
+            setState(id, ServerState(status: .failed, detail: "Installing dependencies failed. See View logs for details.", exitCode: exitCode))
+            return
+        }
+        // Let the last output arrive before the next header goes into the log.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard let self, self.installing.contains(id) else { return }
+            var next = install
+            next.step += 1
+            if next.step < next.plan.steps.count { return self.run(next) }
+            self.installing.remove(id)
+            guard self.server(id) == install.server else { return self.setState(id, ServerState()) }
+            if let newCommand = install.plan.newCommand {
+                var updated = install.server
+                updated.command = newCommand
+                do { try self.update(id, to: updated, approved: true) } catch {
+                    return self.setState(id, ServerState(status: .failed, detail: error.localizedDescription))
+                }
+            }
+            self.setState(id, ServerState())
+            self.startAndOpen(id)
+        }
+    }
+
     func stop(_ id: String) {
+        installAfterExit[id] = nil
+        if installing.remove(id) != nil, running[id] == nil { states[id] = ServerState() }
         restartAfterExit.remove(id)
         automaticRestartAfterExit.remove(id)
         crashRestarts[id] = 0
@@ -536,7 +666,17 @@ final class ServerManager: ObservableObject {
             log.endRun("=== \(ServerManager.timestamp()) Exited with \(how)")
         }
 
+        if let install = process.install {
+            finished(install, stopped: process.stopRequested, exitCode: exited ? code : 128 + signal)
+            return
+        }
+
         guard server(id) != nil else { states[id] = nil; return }
+        if let install = installAfterExit.removeValue(forKey: id) {
+            setState(id, ServerState())
+            run(install)
+            return
+        }
         if process.stopRequested {
             setState(id, ServerState())
         } else if exited && code == 0 {

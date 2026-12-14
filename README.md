@@ -26,6 +26,9 @@ so Claude Code, Codex or your own scripts can add and control servers for you.
 - Imports servers from Claude Code's `.claude/launch.json`.
 - Imports a project command from `package.json` (`dev`, or `start`), a `web:` Procfile entry, or Docker Compose.
 - Optionally retries a server after a crash, with exponential backoff and a retry limit.
+- Offers **Install dependencies** when a Python server stops on a missing module and its folder
+  has a `requirements.txt`. After you confirm, it installs that file into the project's `.venv`,
+  points the server at it and starts it again.
 - Runs commands with the same `PATH` your login shell sets up (Homebrew, nvm, and so on),
   in their own process group, so Stop also ends whatever the server started.
 - Quitting ServerHat stops the servers it started.
